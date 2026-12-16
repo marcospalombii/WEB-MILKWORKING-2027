@@ -1,0 +1,6 @@
+{
+  "name": "MILKWORKING 2027",
+  "description": "Ronda de Negocios e Innovación para la Cadena Láctea Regional · 16 de abril de 2027 · Estación Belgrano, Ciudad de Santa Fe, Argentina.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
