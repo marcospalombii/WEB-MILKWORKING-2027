@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: '/WEB-MILKWORKING-2027/',
     plugins: [
       react(),
       tailwindcss(),
