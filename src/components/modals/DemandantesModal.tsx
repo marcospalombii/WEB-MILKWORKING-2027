@@ -15,7 +15,6 @@ import {
   type OferenteCategory,
 } from '../../data/oferentes';
 import {
-  COMPRADOR_ACTIVITIES,
   COUNTRIES,
   DEFAULT_MEETING_OPTION,
   INSTITUTIONS,
@@ -53,7 +52,6 @@ interface DemandanteFormState {
   correo: string;
   telefono: string;
   institucion: string;
-  actividadesPrincipales: string[];
   rubrosInteres: string[];
   oferentesSeleccionados: string[];
   necesidadesProyectos: string;
@@ -102,7 +100,6 @@ const INITIAL_DEMANDANTE_STATE: DemandanteFormState = {
   correo: '',
   telefono: '',
   institucion: INSTITUTIONS[0],
-  actividadesPrincipales: [],
   rubrosInteres: [],
   oferentesSeleccionados: [],
   necesidadesProyectos: '',
@@ -197,10 +194,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
   };
 
   const toggleMultiValue = (
-    field:
-      | 'actividadesPrincipales'
-      | 'rubrosInteres'
-      | 'oferentesSeleccionados',
+    field: 'rubrosInteres' | 'oferentesSeleccionados',
     value: string,
   ) => {
     setForm((prev) => {
@@ -225,10 +219,6 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
     const nextErrors: DemandanteErrors = {};
 
     if (step === 1) {
-      if (form.actividadesPrincipales.length === 0) {
-        nextErrors.actividadesPrincipales =
-          'Seleccioná al menos una actividad principal de la empresa.';
-      }
       if (form.rubrosInteres.length === 0) {
         nextErrors.rubrosInteres = 'Seleccioná al menos un rubro de interés.';
       }
@@ -364,7 +354,6 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
       email: form.correo.trim(),
       telefono: form.telefono.trim(),
       institucion: form.institucion.trim(),
-      actividadesPrincipales: form.actividadesPrincipales,
       rubros: form.rubrosInteres,
       oferentes: form.oferentesSeleccionados,
       necesidades: form.necesidadesProyectos.trim(),
@@ -830,46 +819,6 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
                     {errors.oferentesSeleccionados && (
                       <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
                         {errors.oferentesSeleccionados}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
-                      Actividad principal de la empresa * (selección múltiple)
-                    </p>
-                    <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {COMPRADOR_ACTIVITIES.map((activity) => {
-                        const checked =
-                          form.actividadesPrincipales.includes(activity);
-                        return (
-                          <label
-                            key={activity}
-                            className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md border px-3.5 py-2.5 text-[0.84375rem] transition-colors ${
-                              checked
-                                ? 'border-[#0082C8] bg-[#0082C8]/6 font-semibold text-[#0B1F3A]'
-                                : 'border-[#0B1F3A]/15 bg-white text-[#0B1F3A]/80 hover:bg-[#F6F8FA]'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                toggleMultiValue(
-                                  'actividadesPrincipales',
-                                  activity,
-                                )
-                              }
-                              className="h-4 w-4 shrink-0 accent-[#0082C8]"
-                            />
-                            <span>{activity}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                    {errors.actividadesPrincipales && (
-                      <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
-                        {errors.actividadesPrincipales}
                       </p>
                     )}
                   </div>
