@@ -225,7 +225,7 @@ export function ContactoRespaldoSection({
                   onClick={onOpenBuyerRegistration}
                   className="group inline-flex min-h-[50px] w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-md bg-[#0082C8] px-8 py-3.5 text-[0.8125rem] font-bold tracking-[0.06em] text-white shadow-[0_6px_20px_rgba(0,130,200,0.28)] transition-[background-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-[#0EA5E9] hover:shadow-[0_12px_30px_rgba(14,165,233,0.38)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#7DD3FC] sm:w-auto"
                 >
-                  <span>QUIERO SER COMPRADOR</span>
+                  <span>ARMÁ TU AGENDA</span>
                   <ArrowRight
                     aria-hidden="true"
                     className="h-4 w-4 transition-transform duration-200 ease-out group-hover:translate-x-1"

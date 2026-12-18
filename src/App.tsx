@@ -11,6 +11,7 @@ import { DisertacionesSection } from './components/sections/DisertacionesSection
 import { EventoSection } from './components/sections/EventoSection';
 import { OferentesCarouselSection } from './components/sections/OferentesCarouselSection';
 import { ProgramaSection } from './components/sections/ProgramaSection';
+import { RespaldoInstitucionalLogosSection } from './components/sections/RespaldoInstitucionalLogosSection';
 import { WhatsAppFloatingButton } from './components/WhatsAppFloatingButton';
 import {
   NAV_ITEMS,
@@ -48,17 +49,16 @@ export default function App() {
       <Navbar activeSection={activeSection} isScrolled={isScrolled} />
 
       <main id="contenido-principal">
-        <HeroSection onOpenBuyerRegistration={handleOpenBuyerRegistration} />
+        <HeroSection />
         <OferentesCarouselSection />
         <EventoSection />
         <DemandantesSection
           onOpenBuyerRegistration={handleOpenBuyerRegistration}
         />
-        <DirectorioMetodologiaSection
-          onOpenBuyerRegistration={handleOpenBuyerRegistration}
-        />
+        <DirectorioMetodologiaSection />
         {SHOW_AGENDA_SECTION && <ProgramaSection />}
         {SHOW_DISSERTATIONS_SECTION && <DisertacionesSection />}
+        <RespaldoInstitucionalLogosSection />
         <ContactoRespaldoSection
           onOpenBuyerRegistration={handleOpenBuyerRegistration}
         />

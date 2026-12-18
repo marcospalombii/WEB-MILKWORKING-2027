@@ -63,7 +63,7 @@ export function EventoSection() {
               específicamente para la cadena láctea. Reúne en una sola jornada a
               productores, industrias lácteas y proveedores de tecnología,
               equipamientos, insumos y servicios de la Región Centro de
-              Argentina, con proyección comercial hacia Uruguay y Paraguay.
+              Argentina.
             </p>
             <p className="mt-4 text-[1rem] leading-[1.72] text-[#0B1F3A]/70">
               Su formato integra reuniones comerciales previamente coordinadas,

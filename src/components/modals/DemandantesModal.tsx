@@ -21,6 +21,7 @@ import {
   INSTITUTIONS,
   isValidEmail,
 } from '../../data/registrationOptions';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 const DEFAULT_GOOGLE_SHEETS_WEBHOOK_URL =
   'https://script.google.com/macros/s/AKfycbw3RcMjQxihnB18fryuSHD0FKFPm_BPw44i48duAJIzb8VI78eucVs22dsF92BZ526H/exec';
@@ -33,7 +34,6 @@ const BUYER_RUBROS = OFERENTE_CATEGORIES.filter(
   (category): category is Exclude<OferenteCategory, 'Todos'> =>
     category !== 'Todos',
 );
-import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 interface DemandantesModalProps {
   isOpen: boolean;
@@ -72,20 +72,20 @@ const FORM_STEPS: readonly {
   {
     id: 1,
     number: '01',
-    label: '01. Datos de la empresa',
-    shortLabel: 'Datos de la empresa',
+    label: '01. Armá tu agenda',
+    shortLabel: 'Armá tu agenda',
   },
   {
     id: 2,
     number: '02',
-    label: '02. Responsable de contacto',
-    shortLabel: 'Responsable de contacto',
+    label: '02. Datos de la empresa',
+    shortLabel: 'Datos de la empresa',
   },
   {
     id: 3,
     number: '03',
-    label: '03. Perfil de demanda y selección de reuniones',
-    shortLabel: 'Perfil y reuniones',
+    label: '03. Responsable de contacto',
+    shortLabel: 'Responsable de contacto',
   },
 ] as const;
 
@@ -145,7 +145,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
 
   const submitted = submittedSummary !== null;
 
-  const initialFocusRef = useRef<HTMLInputElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const filteredOferentes = useMemo(() => {
@@ -163,7 +163,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
       if (!query) return true;
 
       const haystack = normalizeSearch(
-        `${company.empresa} ${company.equipos.join(' ')} ${company.categories.join(' ')}`,
+        `${company.empresa} ${company.descripcion} ${company.categories.join(' ')}`,
       );
       return haystack.includes(query);
     });
@@ -188,7 +188,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
     onClose();
   };
 
-  useModalBehavior(isOpen, handleClose, initialFocusRef);
+  useModalBehavior(isOpen, handleClose, closeButtonRef);
 
   if (!isOpen) return null;
 
@@ -225,6 +225,22 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
     const nextErrors: DemandanteErrors = {};
 
     if (step === 1) {
+      if (form.actividadesPrincipales.length === 0) {
+        nextErrors.actividadesPrincipales =
+          'Seleccioná al menos una actividad principal de la empresa.';
+      }
+      if (form.rubrosInteres.length === 0) {
+        nextErrors.rubrosInteres = 'Seleccioná al menos un rubro de interés.';
+      }
+      if (form.oferentesSeleccionados.length === 0) {
+        nextErrors.oferentesSeleccionados =
+          'Seleccioná al menos una empresa oferente o la opción a definir con la organización.';
+      }
+      if (!form.necesidadesProyectos.trim()) {
+        nextErrors.necesidadesProyectos =
+          'Indicá tus necesidades actuales o proyectos de inversión.';
+      }
+    } else if (step === 2) {
       if (!form.nombreComercial.trim()) {
         nextErrors.nombreComercial =
           'Ingresá el nombre comercial de la empresa.';
@@ -244,7 +260,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
       if (!form.localidad.trim()) {
         nextErrors.localidad = 'Ingresá la localidad.';
       }
-    } else if (step === 2) {
+    } else if (step === 3) {
       if (!form.responsable.trim()) {
         nextErrors.responsable = 'Ingresá nombre y apellido del responsable.';
       }
@@ -259,22 +275,6 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
       if (!form.telefono.trim()) {
         nextErrors.telefono = 'Ingresá un teléfono o WhatsApp de contacto.';
       }
-    } else if (step === 3) {
-      if (form.actividadesPrincipales.length === 0) {
-        nextErrors.actividadesPrincipales =
-          'Seleccioná al menos una actividad principal de la empresa.';
-      }
-      if (form.rubrosInteres.length === 0) {
-        nextErrors.rubrosInteres = 'Seleccioná al menos un rubro de interés.';
-      }
-      if (form.oferentesSeleccionados.length === 0) {
-        nextErrors.oferentesSeleccionados =
-          'Seleccioná al menos una empresa oferente o la opción a definir con la organización.';
-      }
-      if (!form.necesidadesProyectos.trim()) {
-        nextErrors.necesidadesProyectos =
-          'Indicá tus necesidades actuales o proyectos de inversión.';
-      }
       if (!form.autorizacionCompartirDatos) {
         nextErrors.autorizacionCompartirDatos =
           'Debés autorizar el envío de tus datos a los oferentes seleccionados.';
@@ -285,7 +285,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
   };
 
   const handleGoToStep = (targetStep: FormStep) => {
-    if (targetStep === currentStep) return;
+    if (isSubmitting || targetStep === currentStep) return;
 
     if (targetStep < currentStep) {
       setErrors({});
@@ -294,7 +294,6 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
       return;
     }
 
-    // Validate all intermediate steps before advancing forward
     for (let s = currentStep; s < targetStep; s++) {
       const stepErrors = validateStep(s as FormStep);
       if (Object.keys(stepErrors).length > 0) {
@@ -472,6 +471,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={handleClose}
             aria-label="Cerrar formulario de compradores"
@@ -485,7 +485,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
         {!submitted && (
           <nav
             aria-label="Etapas del formulario de inscripción"
-            className="border-b border-[#0B1F3A]/10 bg-white px-5 py-3.5 sm:px-8"
+            className="border-b border-[#0B1F3A]/10 bg-white px-4 py-3 sm:px-8 sm:py-3.5"
           >
             <ol className="grid grid-cols-3 gap-2 sm:gap-3">
               {FORM_STEPS.map((step) => {
@@ -498,7 +498,7 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
                       type="button"
                       onClick={() => handleGoToStep(step.id)}
                       aria-current={isActive ? 'step' : undefined}
-                      className={`group flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0082C8] sm:gap-2.5 sm:px-3.5 sm:py-2.5 ${
+                      className={`group flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0082C8] sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3.5 sm:py-2.5 sm:text-left ${
                         isActive
                           ? 'border-[#0082C8] bg-[#0082C8]/8 text-[#0B1F3A]'
                           : isCompleted
@@ -516,12 +516,15 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
                         }`}
                       >
                         {isCompleted ? (
-                          <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                          <Check
+                            className="h-3.5 w-3.5 stroke-[2.5]"
+                            aria-hidden="true"
+                          />
                         ) : (
                           step.number
                         )}
                       </span>
-                      <span className="min-w-0 truncate text-[0.75rem] font-semibold leading-tight sm:text-[0.8125rem]">
+                      <span className="text-[0.6875rem] font-semibold leading-tight sm:text-[0.8125rem]">
                         {step.shortLabel}
                       </span>
                     </button>
@@ -628,11 +631,304 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
                 </div>
               )}
 
-              {/* Etapa 1: Datos de la empresa */}
+              {/* Etapa 1: Armá tu agenda */}
               {currentStep === 1 && (
+                <fieldset className="space-y-5">
+                  <legend className="font-['Plus_Jakarta_Sans'] text-[1rem] font-bold tracking-[-0.01em] text-[#0B1F3A]">
+                    01. Armá tu agenda
+                  </legend>
+
+                  <div>
+                    <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
+                      Rubros de interés * (selección múltiple)
+                    </p>
+                    <p className="mt-1 text-[0.78125rem] text-[#0B1F3A]/62">
+                      Al tildar uno o más rubros, el listado de empresas
+                      oferentes se filtra automáticamente.
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {BUYER_RUBROS.map((rubro) => {
+                        const checked = form.rubrosInteres.includes(rubro);
+                        return (
+                          <label
+                            key={rubro}
+                            className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md border px-3.5 py-2.5 text-[0.84375rem] transition-colors ${
+                              checked
+                                ? 'border-[#0082C8] bg-[#0082C8]/6 font-semibold text-[#0B1F3A]'
+                                : 'border-[#0B1F3A]/15 bg-white text-[#0B1F3A]/80 hover:bg-[#F6F8FA]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                toggleMultiValue('rubrosInteres', rubro)
+                              }
+                              className="h-4 w-4 shrink-0 accent-[#0082C8]"
+                            />
+                            <span>{rubro}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {errors.rubrosInteres && (
+                      <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
+                        {errors.rubrosInteres}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Selección múltiple de empresas oferentes reales */}
+                  <div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
+                        Empresas oferentes con las que desea reunirse *
+                        (selección múltiple)
+                      </p>
+                      <span className="text-[0.75rem] font-semibold text-[#0082C8] tabular-nums">
+                        {form.oferentesSeleccionados.length}{' '}
+                        {form.oferentesSeleccionados.length === 1
+                          ? 'seleccionada'
+                          : 'seleccionadas'}
+                        {hiddenSelectedCount > 0 && (
+                          <span className="font-normal text-[#0B1F3A]/55">
+                            {' '}
+                            ({hiddenSelectedCount} fuera del filtro actual)
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[0.78125rem] text-[#0B1F3A]/62">
+                      <p className="tabular-nums">
+                        {form.rubrosInteres.length > 0
+                          ? `Mostrando ${filteredOferentes.length} ${
+                              filteredOferentes.length === 1
+                                ? 'empresa coincidente'
+                                : 'empresas coincidentes'
+                            } con los rubros seleccionados.`
+                          : `Mostrando las ${filteredOferentes.length} empresas oferentes confirmadas.`}
+                      </p>
+                      {(form.rubrosInteres.length > 0 ||
+                        oferenteSearch.trim() !== '') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateField('rubrosInteres', []);
+                            setOferenteSearch('');
+                          }}
+                          className="cursor-pointer font-semibold text-[#0082C8] transition-colors hover:text-[#0B1F3A]"
+                        >
+                          Limpiar filtros
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Buscador interno cómodo para el catálogo de oferentes */}
+                    <div className="relative mt-2.5">
+                      <Search
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#0B1F3A]/45"
+                      />
+                      <input
+                        type="search"
+                        value={oferenteSearch}
+                        onChange={(e) => setOferenteSearch(e.target.value)}
+                        placeholder="Filtrar oferentes por nombre o equipo..."
+                        aria-label="Filtrar empresas oferentes"
+                        className="min-h-[40px] w-full rounded-md border border-[#0B1F3A]/15 bg-[#F6F8FA] py-2 pr-3.5 pl-9 text-[0.84375rem] text-[#0B1F3A] placeholder:text-[#0B1F3A]/45 transition-colors focus:border-[#0082C8] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="mt-2.5 max-h-64 space-y-2 overflow-y-auto rounded-lg border border-[#0B1F3A]/12 bg-[#F6F8FA]/50 p-2.5">
+                      {/* Opción comodín de coordinación */}
+                      <label
+                        className={`flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-[0.84375rem] transition-colors ${
+                          form.oferentesSeleccionados.includes(
+                            DEFAULT_MEETING_OPTION,
+                          )
+                            ? 'border-[#0082C8] bg-[#0082C8]/8 font-semibold text-[#0B1F3A]'
+                            : 'border-[#0B1F3A]/12 bg-white text-[#0B1F3A]/85 hover:bg-[#F6F8FA]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.oferentesSeleccionados.includes(
+                            DEFAULT_MEETING_OPTION,
+                          )}
+                          onChange={() =>
+                            toggleMultiValue(
+                              'oferentesSeleccionados',
+                              DEFAULT_MEETING_OPTION,
+                            )
+                          }
+                          className="h-4 w-4 shrink-0 accent-[#0082C8]"
+                        />
+                        <span>{DEFAULT_MEETING_OPTION}</span>
+                      </label>
+
+                      {filteredOferentes.length === 0 ? (
+                        <div className="py-4 text-center text-[0.8125rem] text-[#0B1F3A]/55">
+                          <p>
+                            No se encontraron empresas oferentes para esa
+                            combinación de filtros.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateField('rubrosInteres', []);
+                              setOferenteSearch('');
+                            }}
+                            className="mt-2 cursor-pointer font-semibold text-[#0082C8] hover:text-[#0B1F3A]"
+                          >
+                            Mostrar todas las empresas
+                          </button>
+                        </div>
+                      ) : (
+                        filteredOferentes.map((company) => {
+                          const checked =
+                            form.oferentesSeleccionados.includes(
+                              company.empresa,
+                            );
+                          const rubrosLabel = company.categories.join(' · ');
+
+                          return (
+                            <label
+                              key={company.id}
+                              className={`flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 text-[0.84375rem] transition-colors ${
+                                checked
+                                  ? 'border-[#0082C8] bg-[#0082C8]/8 font-semibold text-[#0B1F3A]'
+                                  : 'border-[#0B1F3A]/12 bg-white text-[#0B1F3A]/82 hover:bg-[#F6F8FA]'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  toggleMultiValue(
+                                    'oferentesSeleccionados',
+                                    company.empresa,
+                                  )
+                                }
+                                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0082C8]"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block leading-snug">
+                                  {company.empresa}
+                                </span>
+                                {rubrosLabel && (
+                                  <span className="mt-0.5 block text-[0.75rem] font-normal text-[#0B1F3A]/55">
+                                    {rubrosLabel}
+                                  </span>
+                                )}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {errors.oferentesSeleccionados && (
+                      <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
+                        {errors.oferentesSeleccionados}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
+                      Actividad principal de la empresa * (selección múltiple)
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {COMPRADOR_ACTIVITIES.map((activity) => {
+                        const checked =
+                          form.actividadesPrincipales.includes(activity);
+                        return (
+                          <label
+                            key={activity}
+                            className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md border px-3.5 py-2.5 text-[0.84375rem] transition-colors ${
+                              checked
+                                ? 'border-[#0082C8] bg-[#0082C8]/6 font-semibold text-[#0B1F3A]'
+                                : 'border-[#0B1F3A]/15 bg-white text-[#0B1F3A]/80 hover:bg-[#F6F8FA]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                toggleMultiValue(
+                                  'actividadesPrincipales',
+                                  activity,
+                                )
+                              }
+                              className="h-4 w-4 shrink-0 accent-[#0082C8]"
+                            />
+                            <span>{activity}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {errors.actividadesPrincipales && (
+                      <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
+                        {errors.actividadesPrincipales}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="dem-necesidades"
+                      className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
+                    >
+                      Necesidades o proyectos de inversión *
+                    </label>
+                    <textarea
+                      id="dem-necesidades"
+                      rows={3}
+                      value={form.necesidadesProyectos}
+                      onChange={(e) =>
+                        updateField('necesidadesProyectos', e.target.value)
+                      }
+                      aria-invalid={Boolean(errors.necesidadesProyectos)}
+                      placeholder="Detallá equipamiento, tecnología, servicios o mejoras productivas que tu empresa evalúa incorporar."
+                      className={`${INPUT_BASE} resize-y ${
+                        errors.necesidadesProyectos
+                          ? 'border-red-500'
+                          : 'border-[#0B1F3A]/18'
+                      }`}
+                    />
+                    {errors.necesidadesProyectos && (
+                      <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
+                        {errors.necesidadesProyectos}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="dem-observaciones"
+                      className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
+                    >
+                      Observaciones adicionales (opcional)
+                    </label>
+                    <textarea
+                      id="dem-observaciones"
+                      rows={2}
+                      value={form.observaciones}
+                      onChange={(e) =>
+                        updateField('observaciones', e.target.value)
+                      }
+                      placeholder="Preferencias horarias o comentarios adicionales para la coordinación de tu agenda."
+                      className={`${INPUT_BASE} resize-y border-[#0B1F3A]/18`}
+                    />
+                  </div>
+                </fieldset>
+              )}
+
+              {/* Etapa 2: Datos de la empresa (intacta) */}
+              {currentStep === 2 && (
                 <fieldset className="space-y-4">
                   <legend className="font-['Plus_Jakarta_Sans'] text-[1rem] font-bold tracking-[-0.01em] text-[#0B1F3A]">
-                    01. Datos de la empresa
+                    02. Datos de la empresa
                   </legend>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -644,7 +940,6 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
                         Nombre comercial de la empresa *
                       </label>
                       <input
-                        ref={initialFocusRef}
                         id="dem-nombre-comercial"
                         type="text"
                         value={form.nombreComercial}
@@ -824,442 +1119,151 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
                 </fieldset>
               )}
 
-              {/* Etapa 2: Responsable de contacto */}
-              {currentStep === 2 && (
-                <fieldset className="space-y-4">
-                  <legend className="font-['Plus_Jakarta_Sans'] text-[1rem] font-bold tracking-[-0.01em] text-[#0B1F3A]">
-                    02. Responsable de contacto
-                  </legend>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="dem-responsable"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Nombre y apellido del responsable *
-                      </label>
-                      <input
-                        id="dem-responsable"
-                        type="text"
-                        value={form.responsable}
-                        onChange={(e) =>
-                          updateField('responsable', e.target.value)
-                        }
-                        aria-invalid={Boolean(errors.responsable)}
-                        placeholder="Nombre y apellido"
-                        className={`${INPUT_BASE} ${
-                          errors.responsable
-                            ? 'border-red-500'
-                            : 'border-[#0B1F3A]/18'
-                        }`}
-                      />
-                      {errors.responsable && (
-                        <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
-                          {errors.responsable}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="dem-cargo"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Cargo dentro de la empresa *
-                      </label>
-                      <input
-                        id="dem-cargo"
-                        type="text"
-                        value={form.cargo}
-                        onChange={(e) => updateField('cargo', e.target.value)}
-                        aria-invalid={Boolean(errors.cargo)}
-                        placeholder="Ej.: Director / Jefe de planta"
-                        className={`${INPUT_BASE} ${
-                          errors.cargo
-                            ? 'border-red-500'
-                            : 'border-[#0B1F3A]/18'
-                        }`}
-                      />
-                      {errors.cargo && (
-                        <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
-                          {errors.cargo}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="dem-correo"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Correo electrónico *
-                      </label>
-                      <input
-                        id="dem-correo"
-                        type="email"
-                        value={form.correo}
-                        onChange={(e) => updateField('correo', e.target.value)}
-                        aria-invalid={Boolean(errors.correo)}
-                        placeholder="responsable@empresa.com.ar"
-                        className={`${INPUT_BASE} ${
-                          errors.correo
-                            ? 'border-red-500'
-                            : 'border-[#0B1F3A]/18'
-                        }`}
-                      />
-                      {errors.correo && (
-                        <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
-                          {errors.correo}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="dem-telefono"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Teléfono / WhatsApp *
-                      </label>
-                      <input
-                        id="dem-telefono"
-                        type="tel"
-                        value={form.telefono}
-                        onChange={(e) =>
-                          updateField('telefono', e.target.value)
-                        }
-                        aria-invalid={Boolean(errors.telefono)}
-                        placeholder="Ej.: +54 9 353 000 0000"
-                        className={`${INPUT_BASE} tabular-nums ${
-                          errors.telefono
-                            ? 'border-red-500'
-                            : 'border-[#0B1F3A]/18'
-                        }`}
-                      />
-                      {errors.telefono && (
-                        <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
-                          {errors.telefono}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="dem-institucion"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Institución o cámara a la que pertenece
-                      </label>
-                      <select
-                        id="dem-institucion"
-                        value={form.institucion}
-                        onChange={(e) =>
-                          updateField('institucion', e.target.value)
-                        }
-                        className={`${INPUT_BASE} border-[#0B1F3A]/18`}
-                      >
-                        {INSTITUTIONS.map((inst) => (
-                          <option key={inst} value={inst}>
-                            {inst}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </fieldset>
-              )}
-
-              {/* Etapa 3: Perfil de demanda y selección de reuniones */}
+              {/* Etapa 3: Responsable de contacto (intacta) + autorización */}
               {currentStep === 3 && (
                 <>
-                  <fieldset className="space-y-5">
+                  <fieldset className="space-y-4">
                     <legend className="font-['Plus_Jakarta_Sans'] text-[1rem] font-bold tracking-[-0.01em] text-[#0B1F3A]">
-                      03. Perfil de demanda y selección de reuniones
+                      03. Responsable de contacto
                     </legend>
 
-                    <div>
-                      <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
-                        Actividad principal de la empresa * (selección múltiple)
-                      </p>
-                      <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {COMPRADOR_ACTIVITIES.map((activity) => {
-                          const checked =
-                            form.actividadesPrincipales.includes(activity);
-                          return (
-                            <label
-                              key={activity}
-                              className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md border px-3.5 py-2.5 text-[0.84375rem] transition-colors ${
-                                checked
-                                  ? 'border-[#0082C8] bg-[#0082C8]/6 font-semibold text-[#0B1F3A]'
-                                  : 'border-[#0B1F3A]/15 bg-white text-[#0B1F3A]/80 hover:bg-[#F6F8FA]'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() =>
-                                  toggleMultiValue(
-                                    'actividadesPrincipales',
-                                    activity,
-                                  )
-                                }
-                                className="h-4 w-4 shrink-0 accent-[#0082C8]"
-                              />
-                              <span>{activity}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                      {errors.actividadesPrincipales && (
-                        <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
-                          {errors.actividadesPrincipales}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
-                        Rubros de interés * (selección múltiple)
-                      </p>
-                      <p className="mt-1 text-[0.78125rem] text-[#0B1F3A]/62">
-                        Al tildar uno o más rubros, el listado de empresas
-                        oferentes se filtra automáticamente.
-                      </p>
-                      <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {BUYER_RUBROS.map((rubro) => {
-                          const checked = form.rubrosInteres.includes(rubro);
-                          return (
-                            <label
-                              key={rubro}
-                              className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md border px-3.5 py-2.5 text-[0.84375rem] transition-colors ${
-                                checked
-                                  ? 'border-[#0082C8] bg-[#0082C8]/6 font-semibold text-[#0B1F3A]'
-                                  : 'border-[#0B1F3A]/15 bg-white text-[#0B1F3A]/80 hover:bg-[#F6F8FA]'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() =>
-                                  toggleMultiValue('rubrosInteres', rubro)
-                                }
-                                className="h-4 w-4 shrink-0 accent-[#0082C8]"
-                              />
-                              <span>{rubro}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                      {errors.rubrosInteres && (
-                        <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
-                          {errors.rubrosInteres}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Selección múltiple de empresas oferentes reales */}
-                    <div>
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <p className="text-[0.84375rem] font-semibold text-[#0B1F3A]">
-                          Empresas oferentes con las que desea reunirse *
-                          (selección múltiple)
-                        </p>
-                        <span className="text-[0.75rem] font-semibold text-[#0082C8] tabular-nums">
-                          {form.oferentesSeleccionados.length}{' '}
-                          {form.oferentesSeleccionados.length === 1
-                            ? 'seleccionada'
-                            : 'seleccionadas'}
-                          {hiddenSelectedCount > 0 && (
-                            <span className="font-normal text-[#0B1F3A]/55">
-                              {' '}
-                              ({hiddenSelectedCount} fuera del filtro actual)
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[0.78125rem] text-[#0B1F3A]/62">
-                        <p className="tabular-nums">
-                          {form.rubrosInteres.length > 0
-                            ? `Mostrando ${filteredOferentes.length} ${
-                                filteredOferentes.length === 1
-                                  ? 'empresa coincidente'
-                                  : 'empresas coincidentes'
-                              } con los rubros seleccionados.`
-                            : `Mostrando las ${filteredOferentes.length} empresas oferentes confirmadas.`}
-                        </p>
-                        {(form.rubrosInteres.length > 0 ||
-                          oferenteSearch.trim() !== '') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              updateField('rubrosInteres', []);
-                              setOferenteSearch('');
-                            }}
-                            className="cursor-pointer font-semibold text-[#0082C8] transition-colors hover:text-[#0B1F3A]"
-                          >
-                            Limpiar filtros
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Buscador interno cómodo para el catálogo de oferentes */}
-                      <div className="relative mt-2.5">
-                        <Search
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#0B1F3A]/45"
-                        />
-                        <input
-                          type="search"
-                          value={oferenteSearch}
-                          onChange={(e) => setOferenteSearch(e.target.value)}
-                          placeholder="Filtrar oferentes por nombre o equipo..."
-                          aria-label="Filtrar empresas oferentes"
-                          className="min-h-[40px] w-full rounded-md border border-[#0B1F3A]/15 bg-[#F6F8FA] py-2 pr-3.5 pl-9 text-[0.84375rem] text-[#0B1F3A] placeholder:text-[#0B1F3A]/45 transition-colors focus:border-[#0082C8] focus:bg-white focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="mt-2.5 max-h-64 space-y-2 overflow-y-auto rounded-lg border border-[#0B1F3A]/12 bg-[#F6F8FA]/50 p-2.5">
-                        {/* Opción comodín de coordinación */}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
                         <label
-                          className={`flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-[0.84375rem] transition-colors ${
-                            form.oferentesSeleccionados.includes(
-                              DEFAULT_MEETING_OPTION,
-                            )
-                              ? 'border-[#0082C8] bg-[#0082C8]/8 font-semibold text-[#0B1F3A]'
-                              : 'border-[#0B1F3A]/12 bg-white text-[#0B1F3A]/85 hover:bg-[#F6F8FA]'
-                          }`}
+                          htmlFor="dem-responsable"
+                          className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
                         >
-                          <input
-                            type="checkbox"
-                            checked={form.oferentesSeleccionados.includes(
-                              DEFAULT_MEETING_OPTION,
-                            )}
-                            onChange={() =>
-                              toggleMultiValue(
-                                'oferentesSeleccionados',
-                                DEFAULT_MEETING_OPTION,
-                              )
-                            }
-                            className="h-4 w-4 shrink-0 accent-[#0082C8]"
-                          />
-                          <span>{DEFAULT_MEETING_OPTION}</span>
+                          Nombre y apellido del responsable *
                         </label>
-
-                        {filteredOferentes.length === 0 ? (
-                          <div className="py-4 text-center text-[0.8125rem] text-[#0B1F3A]/55">
-                            <p>
-                              No se encontraron empresas oferentes para esa
-                              combinación de filtros.
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                updateField('rubrosInteres', []);
-                                setOferenteSearch('');
-                              }}
-                              className="mt-2 cursor-pointer font-semibold text-[#0082C8] hover:text-[#0B1F3A]"
-                            >
-                              Mostrar todas las empresas
-                            </button>
-                          </div>
-                        ) : (
-                          filteredOferentes.map((company) => {
-                            const checked =
-                              form.oferentesSeleccionados.includes(
-                                company.empresa,
-                              );
-                            const rubrosLabel = company.categories.join(' · ');
-
-                            return (
-                              <label
-                                key={company.id}
-                                className={`flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 text-[0.84375rem] transition-colors ${
-                                  checked
-                                    ? 'border-[#0082C8] bg-[#0082C8]/8 font-semibold text-[#0B1F3A]'
-                                    : 'border-[#0B1F3A]/12 bg-white text-[#0B1F3A]/82 hover:bg-[#F6F8FA]'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() =>
-                                    toggleMultiValue(
-                                      'oferentesSeleccionados',
-                                      company.empresa,
-                                    )
-                                  }
-                                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#0082C8]"
-                                />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block leading-snug">
-                                    {company.empresa}
-                                  </span>
-                                  {rubrosLabel && (
-                                    <span className="mt-0.5 block text-[0.75rem] font-normal text-[#0B1F3A]/55">
-                                      {rubrosLabel}
-                                    </span>
-                                  )}
-                                </span>
-                              </label>
-                            );
-                          })
+                        <input
+                          id="dem-responsable"
+                          type="text"
+                          value={form.responsable}
+                          onChange={(e) =>
+                            updateField('responsable', e.target.value)
+                          }
+                          aria-invalid={Boolean(errors.responsable)}
+                          placeholder="Nombre y apellido"
+                          className={`${INPUT_BASE} ${
+                            errors.responsable
+                              ? 'border-red-500'
+                              : 'border-[#0B1F3A]/18'
+                          }`}
+                        />
+                        {errors.responsable && (
+                          <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
+                            {errors.responsable}
+                          </p>
                         )}
                       </div>
 
-                      {errors.oferentesSeleccionados && (
-                        <p className="mt-1.5 text-[0.78125rem] font-medium text-red-700">
-                          {errors.oferentesSeleccionados}
-                        </p>
-                      )}
-                    </div>
+                      <div>
+                        <label
+                          htmlFor="dem-cargo"
+                          className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
+                        >
+                          Cargo dentro de la empresa *
+                        </label>
+                        <input
+                          id="dem-cargo"
+                          type="text"
+                          value={form.cargo}
+                          onChange={(e) => updateField('cargo', e.target.value)}
+                          aria-invalid={Boolean(errors.cargo)}
+                          placeholder="Ej.: Director / Jefe de planta"
+                          className={`${INPUT_BASE} ${
+                            errors.cargo
+                              ? 'border-red-500'
+                              : 'border-[#0B1F3A]/18'
+                          }`}
+                        />
+                        {errors.cargo && (
+                          <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
+                            {errors.cargo}
+                          </p>
+                        )}
+                      </div>
 
-                    <div>
-                      <label
-                        htmlFor="dem-necesidades"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Necesidades o proyectos de inversión *
-                      </label>
-                      <textarea
-                        id="dem-necesidades"
-                        rows={3}
-                        value={form.necesidadesProyectos}
-                        onChange={(e) =>
-                          updateField('necesidadesProyectos', e.target.value)
-                        }
-                        aria-invalid={Boolean(errors.necesidadesProyectos)}
-                        placeholder="Detallá equipamiento, tecnología, servicios o mejoras productivas que tu empresa evalúa incorporar."
-                        className={`${INPUT_BASE} resize-y ${
-                          errors.necesidadesProyectos
-                            ? 'border-red-500'
-                            : 'border-[#0B1F3A]/18'
-                        }`}
-                      />
-                      {errors.necesidadesProyectos && (
-                        <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
-                          {errors.necesidadesProyectos}
-                        </p>
-                      )}
-                    </div>
+                      <div>
+                        <label
+                          htmlFor="dem-correo"
+                          className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
+                        >
+                          Correo electrónico *
+                        </label>
+                        <input
+                          id="dem-correo"
+                          type="email"
+                          value={form.correo}
+                          onChange={(e) =>
+                            updateField('correo', e.target.value)
+                          }
+                          aria-invalid={Boolean(errors.correo)}
+                          placeholder="responsable@empresa.com.ar"
+                          className={`${INPUT_BASE} ${
+                            errors.correo
+                              ? 'border-red-500'
+                              : 'border-[#0B1F3A]/18'
+                          }`}
+                        />
+                        {errors.correo && (
+                          <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
+                            {errors.correo}
+                          </p>
+                        )}
+                      </div>
 
-                    <div>
-                      <label
-                        htmlFor="dem-observaciones"
-                        className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
-                      >
-                        Observaciones adicionales (opcional)
-                      </label>
-                      <textarea
-                        id="dem-observaciones"
-                        rows={2}
-                        value={form.observaciones}
-                        onChange={(e) =>
-                          updateField('observaciones', e.target.value)
-                        }
-                        placeholder="Preferencias horarias o comentarios adicionales para la coordinación de tu agenda."
-                        className={`${INPUT_BASE} resize-y border-[#0B1F3A]/18`}
-                      />
+                      <div>
+                        <label
+                          htmlFor="dem-telefono"
+                          className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
+                        >
+                          Teléfono / WhatsApp *
+                        </label>
+                        <input
+                          id="dem-telefono"
+                          type="tel"
+                          value={form.telefono}
+                          onChange={(e) =>
+                            updateField('telefono', e.target.value)
+                          }
+                          aria-invalid={Boolean(errors.telefono)}
+                          placeholder="Ej.: +54 9 353 000 0000"
+                          className={`${INPUT_BASE} tabular-nums ${
+                            errors.telefono
+                              ? 'border-red-500'
+                              : 'border-[#0B1F3A]/18'
+                          }`}
+                        />
+                        {errors.telefono && (
+                          <p className="mt-1 text-[0.78125rem] font-medium text-red-700">
+                            {errors.telefono}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor="dem-institucion"
+                          className="block text-[0.84375rem] font-semibold text-[#0B1F3A]"
+                        >
+                          Institución o cámara a la que pertenece
+                        </label>
+                        <select
+                          id="dem-institucion"
+                          value={form.institucion}
+                          onChange={(e) =>
+                            updateField('institucion', e.target.value)
+                          }
+                          className={`${INPUT_BASE} border-[#0B1F3A]/18`}
+                        >
+                          {INSTITUTIONS.map((inst) => (
+                            <option key={inst} value={inst}>
+                              {inst}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </fieldset>
 
@@ -1306,8 +1310,9 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
               {currentStep > 1 && (
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handlePrevStep}
-                  className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border border-[#0B1F3A]/18 bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#0B1F3A] transition-colors hover:bg-[#0B1F3A]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0082C8] sm:flex-initial"
+                  className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border border-[#0B1F3A]/18 bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#0B1F3A] transition-colors hover:bg-[#0B1F3A]/5 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0082C8] sm:flex-initial"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Anterior</span>
@@ -1316,8 +1321,9 @@ export function DemandantesModal({ isOpen, onClose }: DemandantesModalProps) {
 
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleClose}
-                className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-md border border-[#0B1F3A]/15 bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#0B1F3A]/75 transition-colors hover:bg-[#0B1F3A]/5 hover:text-[#0B1F3A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0082C8] sm:flex-initial"
+                className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-md border border-[#0B1F3A]/15 bg-white px-4 py-2.5 text-[0.8125rem] font-semibold text-[#0B1F3A]/75 transition-colors hover:bg-[#0B1F3A]/5 hover:text-[#0B1F3A] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0082C8] sm:flex-initial"
               >
                 Cancelar
               </button>

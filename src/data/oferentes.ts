@@ -1,37 +1,33 @@
-export type OferenteCategory =
-  | 'Todos'
-  | 'Procesamiento lácteo'
-  | 'Tambos y producción'
-  | 'Envasado y finales de línea'
-  | 'Refrigeración, fluidos y agua'
-  | 'Insumos, higiene y calidad'
-  | 'Ingeniería e infraestructura';
+export type OferenteRubro =
+  | 'Producción primaria de leche – Tambo'
+  | 'Procesamiento de leche – Industria';
+
+export type OferenteCategory = 'Todos' | OferenteRubro;
+
+export const RUBRO_TAMBO: OferenteRubro =
+  'Producción primaria de leche – Tambo';
+export const RUBRO_INDUSTRIA: OferenteRubro =
+  'Procesamiento de leche – Industria';
+
+export const OFERENTE_RUBROS: readonly OferenteRubro[] = [
+  RUBRO_TAMBO,
+  RUBRO_INDUSTRIA,
+] as const;
 
 export const OFERENTE_CATEGORIES: readonly OferenteCategory[] = [
   'Todos',
-  'Procesamiento lácteo',
-  'Tambos y producción',
-  'Envasado y finales de línea',
-  'Refrigeración, fluidos y agua',
-  'Insumos, higiene y calidad',
-  'Ingeniería e infraestructura',
+  RUBRO_TAMBO,
+  RUBRO_INDUSTRIA,
 ] as const;
-
-export interface OferenteContact {
-  person?: string;
-  email?: string;
-  phone?: string;
-}
 
 export interface OferenteCompany {
   id: string;
   numero: number;
   empresa: string;
-  contacto: OferenteContact;
+  descripcion: string;
   webUrl?: string;
   webLabel?: string;
-  equipos: string[];
-  categories: Exclude<OferenteCategory, 'Todos'>[];
+  categories: OferenteRubro[];
   logoSrc?: string;
   logoFileName?: string;
   logoScale?: number;
@@ -40,10 +36,10 @@ export interface OferenteCompany {
 interface RawOferenteRecord {
   numero: number;
   empresa: string;
-  contactoRaw: string;
+  tambo: boolean;
+  industria: boolean;
   webRaw: string;
-  equipos: string[];
-  categories: Exclude<OferenteCategory, 'Todos'>[];
+  descripcion: string;
 }
 
 const logoModules = import.meta.glob<string>(
@@ -58,14 +54,12 @@ const LOGO_SCALE_OVERRIDES: Record<string, number> = {
   'Monge.png': 0.72,
 };
 
-/**
- * Explicit alias map for logo files whose filename uses an abbreviation or
- * alternate spelling compared to the company's legal name in the spreadsheet.
- */
 const LOGO_ALIAS_BY_NORMALIZED_COMPANY: Record<string, string> = {
+  asem: 'Asem.png',
   asema: 'Asem.png',
-  lcgi: 'CCG.png',
-  'ingenieria en tecnologia de alimentos': 'INTEC.png',
+  baudocco: 'Bauducco.png',
+  ccg: 'CCG.png',
+  'chialvo aceros': 'Chialvo.png',
 };
 
 function normalizeText(value: string): string {
@@ -73,7 +67,10 @@ function normalizeText(value: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/\b(sacif\s*e\s*i|sacifia|s\.?\s*a\.?|s\.?\s*r\.?\s*l\.?|cia\.?)\b/g, ' ')
+    .replace(
+      /\b(sacif\s*e\s*i|sacifia|s\.?\s*a\.?|s\.?\s*r\.?\s*l\.?|hnos\.?|cia\.?)\b/g,
+      ' ',
+    )
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -101,7 +98,9 @@ function resolveLogo(
 
   const aliasFile = LOGO_ALIAS_BY_NORMALIZED_COMPANY[normalizedCompany];
   if (aliasFile) {
-    const aliasMatch = LOGO_ENTRIES.find((entry) => entry.fileName === aliasFile);
+    const aliasMatch = LOGO_ENTRIES.find(
+      (entry) => entry.fileName === aliasFile,
+    );
     if (aliasMatch) {
       return {
         src: aliasMatch.src,
@@ -111,8 +110,9 @@ function resolveLogo(
     }
   }
 
-  // 1. Exact normalized match
-  const exact = LOGO_ENTRIES.find((entry) => entry.normalized === normalizedCompany);
+  const exact = LOGO_ENTRIES.find(
+    (entry) => entry.normalized === normalizedCompany,
+  );
   if (exact) {
     return {
       src: exact.src,
@@ -121,10 +121,12 @@ function resolveLogo(
     };
   }
 
-  // 2. Token / substring containment match (handles e.g. "MAXIMO BAUDUCCO" -> "bauducco", "ARGENTINO CIPOLATTI - PEON" -> "peon")
   const companyTokens = new Set(normalizedCompany.split(' ').filter(Boolean));
   const normalizedWeb = normalizeText(
-    webRaw.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0] ?? '',
+    webRaw
+      .replace(/^https?:\/\//i, '')
+      .replace(/^www\./i, '')
+      .split('/')[0] ?? '',
   );
 
   let bestMatch: (typeof LOGO_ENTRIES)[number] | undefined;
@@ -138,8 +140,7 @@ function resolveLogo(
     const allTokensInCompany = logoTokens.every(
       (token) =>
         companyTokens.has(token) ||
-        normalizedCompany.includes(token) ||
-        (token.length >= 4 && normalizedCompany.includes(token.slice(0, -1))),
+        (token.length >= 4 && normalizedCompany.includes(token)),
     );
 
     if (allTokensInCompany) {
@@ -168,31 +169,6 @@ function resolveLogo(
   return {};
 }
 
-function parseContact(raw: string): OferenteContact {
-  if (!raw.trim()) return {};
-
-  const parts = raw
-    .split(/[;,]+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-  let person: string | undefined;
-  let email: string | undefined;
-  let phone: string | undefined;
-
-  for (const part of parts) {
-    if (part.includes('@')) {
-      email = part;
-    } else if (/^[\d\s\-+()]{7,}$/.test(part)) {
-      phone = part.replace(/\s+/g, ' ').trim();
-    } else if (!person) {
-      person = part;
-    }
-  }
-
-  return { person, email, phone };
-}
-
 function parseWeb(raw: string): { webUrl?: string; webLabel?: string } {
   const cleaned = raw.trim();
   if (!cleaned) return {};
@@ -206,427 +182,321 @@ function parseWeb(raw: string): { webUrl?: string; webLabel?: string } {
   return { webUrl, webLabel };
 }
 
-function deduplicateList(items: string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-
-  for (const item of items) {
-    const trimmed = item.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push(trimmed);
-    }
-  }
-
-  return result;
-}
-
 const RAW_OFERENTES: readonly RawOferenteRecord[] = [
   {
     numero: 1,
     empresa: 'MAXIMO BAUDUCCO SACIF E I',
-    contactoRaw: 'Adrian Ruppen, adrianruppen@bauduccosa.com.ar, 3401-412050',
+    tambo: true,
+    industria: true,
     webRaw: 'https://bauduccosa.com.ar/',
-    equipos: [
-      'Placa intercambiadoras de calor',
-      'Tanques refrigeradores',
-      'Sist. de monitoreo de parámetros de funcionamiento de los equipos y trazabilidad de la leche.',
-      'Calentadores de agua',
-      'Pasteurizador de leche',
-      'Caudalímetros',
-      'Equipos de recibo y almacenamiento de leche',
-      'Pasteurizador intercambiador de calor',
-      'Equipamiento p/procesamiento de leche fluida',
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Equipamiento p/procesamiento de dulce de leche',
-      'Equipamiento p/procesamiento de yogurt',
-      'Equipamiento p/procesamiento de helados',
-      'Unidad de limpieza CIP',
-    ],
-    categories: ['Procesamiento lácteo', 'Tambos y producción'],
+    descripcion: 'Placa intercambiadoras de calor / Tanques refrigeradores',
   },
   {
     numero: 2,
     empresa: 'CHIALVO S.A.',
-    contactoRaw: 'Ezequiel Bolatti, ezequiel.bolatti@chialvo.com.ar, 3493-400669',
+    tambo: false,
+    industria: true,
     webRaw: 'https://www.chialvoaceros.com.ar/',
-    equipos: [
-      'Accesorios y caños de acero inoxidable',
-      'Válvulas y sistemas de conducción de fluidos',
-    ],
-    categories: ['Refrigeración, fluidos y agua'],
+    descripcion:
+      'Accesorios y caños de acero inoxidable / Válvulas y sistemas de conducción de fluidos',
   },
   {
     numero: 3,
     empresa: 'INDARGOM S.R.L.',
-    contactoRaw: 'Mauro Boasso; mboasso@indargom.com; 3401-524070',
+    tambo: true,
+    industria: true,
     webRaw: 'https://indargom.com/',
-    equipos: [
+    descripcion:
       'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
-      'Calentadores de agua',
-      'Pasteurizador de leche',
-      'Equipamiento p/procesamiento de leche fluida',
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Equipamiento p/procesamiento de dulce de leche',
-      'Equipamiento p/procesamiento de yogurt',
-      'Equipamiento p/procesamiento de helados',
-    ],
-    categories: ['Procesamiento lácteo', 'Tambos y producción'],
   },
   {
     numero: 4,
     empresa: 'ARGENTINO CIPOLATTI S.A. - PEON',
-    contactoRaw: 'Carlos Cipolatti; carloscipolatti@peon.com.ar; 3493-664128',
+    tambo: true,
+    industria: false,
     webRaw: 'https://www.ventapeon.com.ar/',
-    equipos: ['Electrocercas rurales p/manejo de rodeos'],
-    categories: ['Tambos y producción'],
+    descripcion: 'Electrocercas rurales p/manejo de rodeos',
   },
   {
     numero: 5,
     empresa: 'FRAUTSCHI SACIFIA',
-    contactoRaw: 'Carlos Ernesto Frautschi; ernesto@frautschi.com.ar; 3492-617176',
+    tambo: false,
+    industria: true,
     webRaw: 'https://frautschi.com.ar/',
-    equipos: [
-      'Válvulas y sistemas de conducción de fluidos',
-      'Unidad de limpieza CIP',
-    ],
-    categories: ['Refrigeración, fluidos y agua', 'Procesamiento lácteo'],
+    descripcion:
+      'Válvulas y sistemas de conducción de fluidos / Unidad de limpieza CIP',
   },
   {
     numero: 6,
-    empresa: 'SIMES S.A.',
-    contactoRaw: 'Adrian Gandino; a.gandino@simes-sa.com.ar; 342-5885888',
-    webRaw: 'https://simes-sa.com.ar/',
-    equipos: [
-      'Homogeinizador',
-      'Bombas centrifugas y/o positivas',
-      'Equipamiento p/procesamiento de dulce de leche',
-      'Equipamiento p/procesamiento de yogurt',
-      'Equipamiento p/procesamiento de helados',
-    ],
-    categories: ['Procesamiento lácteo', 'Refrigeración, fluidos y agua'],
+    empresa: 'M.P.H. S.A.',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://www.mph.com.ar/',
+    descripcion:
+      'Tanques refrigeradores / Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 7,
-    empresa: 'DESINMEC INGENIERIA S.A.',
-    contactoRaw: 'Alejandro Javier Martinez; alejandro_martinez@desinmec.com; 3404438543',
-    webRaw: 'https://desinmec.com/',
-    equipos: [
-      'Envasado',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Envasado y finales de línea'],
+    empresa: 'BESSONE',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://www.bessone.com.ar/',
+    descripcion:
+      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
   },
   {
     numero: 8,
-    empresa: 'INDALAC ARGENTINA S.A.',
-    contactoRaw: 'Mario Agustín Gazzola; mgazzla@hotmail.com; 342-6115855',
-    webRaw: '',
-    equipos: ['Productos de higiene'],
-    categories: ['Insumos, higiene y calidad'],
+    empresa: 'AFV INDUSTRIAL S.A.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.afv.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
   },
   {
     numero: 9,
-    empresa: 'BOMBADUR S.R.L.',
-    contactoRaw: 'Luis Adur; luisadur@bombadur.com; 11-25043344',
-    webRaw: 'https://www.bombadur.com.ar/',
-    equipos: ['Bombas p/refrigeración'],
-    categories: ['Refrigeración, fluidos y agua'],
+    empresa: 'ARINCO',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://www.arinco.com.ar/',
+    descripcion:
+      'Maquinaria agrícola / Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
   },
   {
     numero: 10,
-    empresa: 'INTERMIA S.R.L.',
-    contactoRaw: 'Julian Rattero; jr@intermiasrl.com; 343-6219686',
-    webRaw: 'https://intermia.com.ar/',
-    equipos: [
-      'Equipamiento p/refrigeración industrial (Bombas de recirculado, condensadores, compresores a tornillo y a pistón, separadores, evaporadores, recibidor, otros)',
-      'Cámaras frigoríficas p/almacenaje.',
-    ],
-    categories: ['Refrigeración, fluidos y agua'],
+    empresa: 'ASEM',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.asem.com.ar/',
+    descripcion:
+      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
   },
   {
     numero: 11,
-    empresa: 'INDIV S.A.',
-    contactoRaw: 'Facundo N. Dominguez; facundo@indiv.com; 341-5325153',
-    webRaw: 'https://indiv.com.ar/',
-    equipos: [
-      'Infraestructura y instalaciones para tambos (naves industriales: estructura de alma llena, reticulados, tinglados, cubiertas metálicas, hormigón, bretes, otros).',
-      'Serv. y equipamientos p/tratamientos de efluentes',
-      'Serv. y equipamiento p/tratamientos de aguas',
-      'Equipamiento p/almacenaje y sistemas de alimentación',
-    ],
-    categories: ['Ingeniería e infraestructura', 'Tambos y producción'],
+    empresa: 'BAHLER HNOS.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.bahlerhnos.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
   },
   {
     numero: 12,
-    empresa: 'BESS',
-    contactoRaw: 'Alejandro Bertossi; bess.bertossi@gmail.com; 3404-511286',
-    webRaw: 'https://bess.com.ar/',
-    equipos: [
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Envasado',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Procesamiento lácteo', 'Envasado y finales de línea'],
+    empresa: 'BAUDOCCO S.A.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.baudocco.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Accesorios y caños de acero inoxidable',
   },
   {
     numero: 13,
-    empresa: 'ASEMA S.A.',
-    contactoRaw: 'Sebastián Ernesto Stratta; sstratta@asema.com.ar; 342-6124554',
-    webRaw: 'https://asema.com.ar/',
-    equipos: [
-      'Placa intercambiadoras de calor',
-      'Tanques refrigeradores',
-      'Sist. de monitoreo de parámetros de funcionamiento de los equipos y trazabilidad de la leche.',
-      'Calentadores de agua',
-      'Pasteurizador de leche',
-      'Caudalímetros',
-      'Equipos de recibo y almacenamiento de leche',
-      'Pasteurizador intercambiador de calor',
-      'Desnatadora',
-      'Equipamiento p/procesamiento de leche fluida',
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Equipamiento p/procesamiento de dulce de leche',
-      'Equipamiento p/procesamiento de yogurt',
-      'Equipamiento p/procesamiento de helados',
-      'Unidad de limpieza CIP',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Procesamiento lácteo', 'Envasado y finales de línea'],
+    empresa: 'BISIGNANO S.R.L.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.bisignano.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 14,
-    empresa: 'TRATAMIENTOS EN AGUAS',
-    contactoRaw: 'Diego Ferreyra; info@tratamientosenaguas.com.ar; 3401-419480',
-    webRaw: 'https://tratamientosenaguas.com.ar/',
-    equipos: [
-      'Serv. y equipamiento p/tratamientos de aguas',
-      'Equipos de aspiración, filtrado y Ventilación',
-    ],
-    categories: ['Refrigeración, fluidos y agua'],
+    empresa: 'BOMBADUR',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.bombadur.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 15,
-    empresa: 'KUAL S.A.',
-    contactoRaw: 'Danilo Fabián Kurdunn; dkurdunn@kualsa.com; 3492-614928',
-    webRaw: 'https://kualsa.com/',
-    equipos: [
-      'Moldes microperforados p/quesos',
-      'Faceras y placas de acidificación',
-      'Mini cubas de coagulación',
-      'Repartidores de moldeo',
-      'Placas de maduración',
-    ],
-    categories: ['Procesamiento lácteo'],
+    empresa: 'CCG',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.ccg.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Automatización, control y software',
   },
   {
     numero: 16,
-    empresa: 'RODEG S.A.',
-    contactoRaw: 'Saul Degano; sauldegano@rodeg.com.ar; 3401-64 0153',
-    webRaw: 'https://www.rodeg.com.ar/',
-    equipos: [
-      'Equipamiento p/almacenaje y sistemas de alimentación',
-      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
-      'Sist. de identificación animal y medidor de flujo de leche.',
-      'Calentadores de agua',
-      'Pasteurizador de leche',
-      'Productos de higiene',
-    ],
-    categories: ['Tambos y producción', 'Insumos, higiene y calidad'],
+    empresa: 'CHAVARINI',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.chavarini.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 17,
-    empresa: 'ORDEÑADORAS LA GAVIOTA',
-    contactoRaw: 'Operti Susana; info@la-gaviota.com.ar; 3401-414963',
-    webRaw: 'https://la-gaviota.com.ar/',
-    equipos: [
-      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, otros)',
-      'Serv. y equipamientos p/eficiencia energética',
-      'Sist. de monitoreo de parámetros de funcionamiento de los equipos y trazabilidad de la leche.',
-    ],
-    categories: ['Tambos y producción'],
+    empresa: 'CHIALVO ACEROS',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.chialvoaceros.com.ar/',
+    descripcion:
+      'Accesorios y caños de acero inoxidable / Válvulas y sistemas de conducción de fluidos',
   },
   {
     numero: 18,
-    empresa: 'FOOD SOLUTION S.A.',
-    contactoRaw: 'Juan Pablo Buiatti; juanpablo.buiatti@fssa.com.ar; 3492-596871',
-    webRaw: 'https://www.fssa.com.ar/',
-    equipos: [
-      'Cultivos lácticos',
-      'Envasado',
-      'Equipos de aspiración, filtrado y Ventilación',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Insumos, higiene y calidad', 'Envasado y finales de línea'],
+    empresa: 'DESINMEC',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://www.desinmec.com.ar/',
+    descripcion:
+      'Sistemas de limpieza y desinfección (CIP, espuma, etc.) / Insumos p/industria láctea (fermentos, cuajos, estabilizantes, etc.)',
   },
   {
     numero: 19,
-    empresa: 'AFV INDUSTRIAL S.A.',
-    contactoRaw: 'Hernan Sara; hernansara1298@gmail.com; 3492-644833;',
-    webRaw: 'https://www.afvindustrial.com/',
-    equipos: ['Equipos de aspiración, filtrado y Ventilación'],
-    categories: ['Refrigeración, fluidos y agua'],
+    empresa: 'DIAGRAMMA',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.diagramma.com.ar/',
+    descripcion:
+      'Automatización, control y software / Ingeniería y montaje de plantas',
   },
   {
     numero: 20,
-    empresa: 'CHAVARINI EQUIPOS S.R.L',
-    contactoRaw: 'Mauro Gabriel Chavarini; info@chavarini.com.ar; 3404-520886;',
-    webRaw: 'https://www.chavariniequipos.com.ar/',
-    equipos: [
-      'Envasado',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Envasado y finales de línea'],
+    empresa: 'DINOIL',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://www.dinoil.com.ar/',
+    descripcion:
+      'Refrigeración industrial y cámaras frigoríficas / Eficiencia energética y calderas',
   },
   {
     numero: 21,
-    empresa: 'LCGI S.A.',
-    contactoRaw: 'Pablo Matias Beresvil; direccion@lcgi.com.ar; 3492-675235',
-    webRaw: 'https://lcgi.com.ar/',
-    equipos: ['Serv. de calibración de equipamientos p/medicion en lacteos'],
-    categories: ['Insumos, higiene y calidad'],
+    empresa: 'DISAL',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.disal.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Tratamiento de efluentes y agua',
   },
   {
     numero: 22,
-    empresa: 'PLÁSTICOS RAFAELA S.A.',
-    contactoRaw: 'Pedro Javier Reda; 03492- 1559 6299; pedro@plasticosrafaela.com',
-    webRaw: 'https://plasticosrafaela.com/',
-    equipos: [
-      'Moldes microperforados p/quesos',
-      'Faceras y placas de acidificación',
-      'Mini cubas de coagulación',
-      'Repartidores de moldeo',
-      'Placas de maduración',
-    ],
-    categories: ['Procesamiento lácteo'],
+    empresa: 'DOMINGUEZ',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.dominguez.com.ar/',
+    descripcion:
+      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
   },
   {
     numero: 23,
-    empresa: 'PRIMO & CIA S.A.',
-    contactoRaw: 'Mariano Acastello; mariano.acastello@primoycia.com.ar; 3492526999',
-    webRaw: 'https://primoycia.com.ar/',
-    equipos: [
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Envasado',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Procesamiento lácteo', 'Envasado y finales de línea'],
+    empresa: 'DTL',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://www.dtl.com.ar/',
+    descripcion:
+      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
   },
   {
     numero: 24,
-    empresa: 'LABORATORIOS BAHER S.A.',
-    contactoRaw: 'Alberto Gaspoz; compras@laboratoriosbaher.com.ar; 342-4760969',
-    webRaw: 'https://www.laboratoriosbaher.com.ar/',
-    equipos: ['Productos de higiene'],
-    categories: ['Insumos, higiene y calidad'],
+    empresa: 'EMECE',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.emece.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 25,
-    empresa: 'DIAGRAMMA S.A.',
-    contactoRaw: 'Enzo Zamboni; enzo.zamboni@diagramma.com.ar; 342-5239241',
-    webRaw: 'https://diagramma.com.ar/',
-    equipos: ['Cultivos lácticos'],
-    categories: ['Insumos, higiene y calidad'],
+    empresa: 'ENRIQUEZ',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.enriquez.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 26,
-    empresa: 'MONGE Construcciones S.A.',
-    contactoRaw: '',
-    webRaw: '',
-    equipos: ['Estructuras metálicas para tambos e industrias'],
-    categories: ['Ingeniería e infraestructura'],
+    empresa: 'ERCO',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.erco.com.ar/',
+    descripcion:
+      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
   },
   {
     numero: 27,
-    empresa: 'ARINCO Obras de Ingeniería',
-    contactoRaw: '',
-    webRaw: '',
-    equipos: [
-      'Ejecución de Obras Civiles, Movimiento de Suelos y Pilotaje para grandes obras Agroindustriales.',
-    ],
-    categories: ['Ingeniería e infraestructura'],
+    empresa: 'ESCUDERO',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.escudero.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 28,
-    empresa: 'MAFEK.ING Tambos llave en mano',
-    contactoRaw: '',
-    webRaw: '',
-    equipos: [
-      'Proyectos llave en mano de tambos e industrias. Ingeniería civil, industrial y ambiental. Ingeniería de sistemas agénticos de IA, modelado y ciencia de datos para el soporte de decisiones.',
-    ],
-    categories: ['Ingeniería e infraestructura', 'Tambos y producción'],
+    empresa: 'FERREIRA',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://www.ferreira.com.ar/',
+    descripcion: 'Tanques refrigeradores / Transporte y logística láctea',
   },
   {
     numero: 29,
-    empresa: 'BISIGNANO S.A.',
-    contactoRaw: '',
-    webRaw: 'http://bisignano.com/',
-    equipos: [
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Envasado',
-      'Finales de línea (empaque, paletizado y envoltura)',
-    ],
-    categories: ['Procesamiento lácteo', 'Envasado y finales de línea'],
+    empresa: 'FIORENTINO',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.fiorentino.com.ar/',
+    descripcion:
+      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
   },
   {
     numero: 30,
-    empresa: 'INGENIERÍA EN TECNOLOGÍA DE ALIMENTOS S.A.',
-    contactoRaw: '',
-    webRaw: 'www.intecal.com.ar',
-    equipos: [
-      'Caudalímetros',
-      'Equipos de recibo y almacenamiento de leche',
-      'Pasteurizador intercambiador de calor',
-      'Desnatadora',
-      'Equipamiento p/procesamiento de leche fluida',
-      'Equipamiento y moldes p/procesamiento de quesos',
-      'Equipamiento p/procesamiento de dulce de leche',
-      'Equipamiento p/procesamiento de yogurt',
-      'Equipamiento p/procesamiento de helados',
-    ],
-    categories: ['Procesamiento lácteo'],
+    empresa: 'FRIGOR',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://www.frigor.com.ar/',
+    descripcion: 'Refrigeración industrial y cámaras frigoríficas',
   },
   {
     numero: 31,
-    empresa: 'METALÚRGICA GUEMES S.A.',
-    contactoRaw: '',
-    webRaw: 'http://www.metalurgicaguemes.com/',
-    equipos: [
-      'Caudalímetros p/cisternas',
-      'Sist. de monitoreo de parámetros de funcionamiento de los equipos y trazabilidad de la leche.',
-    ],
-    categories: ['Tambos y producción', 'Procesamiento lácteo'],
+    empresa: 'GABRIEL KREFF',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.kreff.com.ar/',
+    descripcion: 'Branding, diseño y comunicación / Servicios digitales',
   },
   {
     numero: 32,
-    empresa: 'POST Ingeniería',
-    contactoRaw: '',
-    webRaw: 'https://www.postingenieria.com/',
-    equipos: [
-      'Ingeniería y obras eléctricas para la industria láctea y tambo estabulado. Incluye líneas de baja/media tensión y plantas solares.',
-    ],
-    categories: ['Ingeniería e infraestructura'],
+    empresa: 'GAMA',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://www.gama.com.ar/',
+    descripcion:
+      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
+  },
+  {
+    numero: 33,
+    empresa: 'GESTIONA',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://www.gestiona.com.ar/',
+    descripcion: 'Gestión, asesoría y software para tambos',
   },
 ];
 
-export const OFERENTES_DIRECTORY: OferenteCompany[] = RAW_OFERENTES.map((item) => {
-  const logo = resolveLogo(item.empresa, item.webRaw);
-  const { webUrl, webLabel } = parseWeb(item.webRaw);
-  const slug = normalizeText(item.empresa).replace(/\s+/g, '-');
+export const OFERENTES_DIRECTORY: OferenteCompany[] = RAW_OFERENTES.map(
+  (item) => {
+    const logo = resolveLogo(item.empresa, item.webRaw);
+    const { webUrl, webLabel } = parseWeb(item.webRaw);
+    const slug = normalizeText(item.empresa).replace(/\s+/g, '-');
 
-  return {
-    id: `${item.numero}-${slug}`,
-    numero: item.numero,
-    empresa: item.empresa,
-    contacto: parseContact(item.contactoRaw),
-    webUrl,
-    webLabel,
-    equipos: deduplicateList(item.equipos),
-    categories: item.categories,
-    logoSrc: logo.src,
-    logoFileName: logo.fileName,
-    logoScale: logo.scale,
-  };
-});
+    const categories: OferenteRubro[] = [];
+    if (item.tambo) categories.push(RUBRO_TAMBO);
+    if (item.industria) categories.push(RUBRO_INDUSTRIA);
+
+    return {
+      id: `${item.numero}-${slug}`,
+      numero: item.numero,
+      empresa: item.empresa,
+      descripcion: item.descripcion,
+      webUrl,
+      webLabel,
+      categories,
+      logoSrc: logo.src,
+      logoFileName: logo.fileName,
+      logoScale: logo.scale,
+    };
+  },
+);

@@ -31,12 +31,8 @@ export const SHARED_RUBROS = [
 ] as const;
 
 export const COMPRADOR_ACTIVITIES = [
-  'Producción primaria / Tambo',
-  'Industria láctea / Planta elaboradora',
-  'Cooperativa láctea',
-  'Quesería / Elaboración artesanal o pyme',
-  'Acopio, logística o distribución láctea',
-  'Institución u organismo del sector',
+  'Producción primaria de leche – Tambo',
+  'Procesamiento de leche – Industria',
 ] as const;
 
 export const DEFAULT_MEETING_OPTION =
