@@ -40,6 +40,7 @@ interface RawOferenteRecord {
   industria: boolean;
   webRaw: string;
   descripcion: string;
+  logoFile?: string;
 }
 
 const logoModules = import.meta.glob<string>(
@@ -54,124 +55,16 @@ const LOGO_SCALE_OVERRIDES: Record<string, number> = {
   'Monge.png': 0.72,
 };
 
-const LOGO_ALIAS_BY_NORMALIZED_COMPANY: Record<string, string> = {
-  asem: 'Asem.png',
-  asema: 'Asem.png',
-  baudocco: 'Bauducco.png',
-  ccg: 'CCG.png',
-  'chialvo aceros': 'Chialvo.png',
-};
-
-function normalizeText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(
-      /\b(sacif\s*e\s*i|sacifia|s\.?\s*a\.?|s\.?\s*r\.?\s*l\.?|hnos\.?|cia\.?)\b/g,
-      ' ',
-    )
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function normalizeLogoBaseName(fileName: string): string {
-  const base = fileName.replace(/\.[^.]+$/, '');
-  return normalizeText(base.replace(/_(logo_blanco|nuevo)$/i, ''));
-}
-
-const LOGO_ENTRIES = Object.entries(logoModules).map(([path, src]) => {
-  const fileName = path.split('/').pop() ?? path;
-  return {
-    fileName,
+const LOGO_BY_FILE_NAME = new Map<string, string>(
+  Object.entries(logoModules).map(([path, src]) => [
+    path.split('/').pop() ?? path,
     src,
-    normalized: normalizeLogoBaseName(fileName),
-  };
-});
-
-function resolveLogo(
-  empresa: string,
-  webRaw: string,
-): { src?: string; fileName?: string; scale?: number } {
-  const normalizedCompany = normalizeText(empresa);
-
-  const aliasFile = LOGO_ALIAS_BY_NORMALIZED_COMPANY[normalizedCompany];
-  if (aliasFile) {
-    const aliasMatch = LOGO_ENTRIES.find(
-      (entry) => entry.fileName === aliasFile,
-    );
-    if (aliasMatch) {
-      return {
-        src: aliasMatch.src,
-        fileName: aliasMatch.fileName,
-        scale: LOGO_SCALE_OVERRIDES[aliasMatch.fileName],
-      };
-    }
-  }
-
-  const exact = LOGO_ENTRIES.find(
-    (entry) => entry.normalized === normalizedCompany,
-  );
-  if (exact) {
-    return {
-      src: exact.src,
-      fileName: exact.fileName,
-      scale: LOGO_SCALE_OVERRIDES[exact.fileName],
-    };
-  }
-
-  const companyTokens = new Set(normalizedCompany.split(' ').filter(Boolean));
-  const normalizedWeb = normalizeText(
-    webRaw
-      .replace(/^https?:\/\//i, '')
-      .replace(/^www\./i, '')
-      .split('/')[0] ?? '',
-  );
-
-  let bestMatch: (typeof LOGO_ENTRIES)[number] | undefined;
-  let bestScore = 0;
-
-  for (const entry of LOGO_ENTRIES) {
-    const logoTokens = entry.normalized.split(' ').filter(Boolean);
-    if (logoTokens.length === 0) continue;
-
-    let score = 0;
-    const allTokensInCompany = logoTokens.every(
-      (token) =>
-        companyTokens.has(token) ||
-        (token.length >= 4 && normalizedCompany.includes(token)),
-    );
-
-    if (allTokensInCompany) {
-      score = logoTokens.join('').length + 10;
-    } else if (
-      entry.normalized.length >= 4 &&
-      normalizedWeb.includes(entry.normalized.replace(/\s+/g, ''))
-    ) {
-      score = entry.normalized.length + 5;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMatch = entry;
-    }
-  }
-
-  if (bestMatch) {
-    return {
-      src: bestMatch.src,
-      fileName: bestMatch.fileName,
-      scale: LOGO_SCALE_OVERRIDES[bestMatch.fileName],
-    };
-  }
-
-  return {};
-}
+  ]),
+);
 
 function parseWeb(raw: string): { webUrl?: string; webLabel?: string } {
   const cleaned = raw.trim();
-  if (!cleaned) return {};
+  if (!cleaned || cleaned === '—' || cleaned === '-') return {};
 
   const webUrl = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
   const webLabel = cleaned
@@ -182,6 +75,12 @@ function parseWeb(raw: string): { webUrl?: string; webLabel?: string } {
   return { webUrl, webLabel };
 }
 
+function sanitizeDescription(raw: string): string {
+  const cleaned = raw.trim();
+  if (!cleaned || cleaned === '—' || cleaned === '-') return '';
+  return cleaned;
+}
+
 const RAW_OFERENTES: readonly RawOferenteRecord[] = [
   {
     numero: 1,
@@ -190,6 +89,7 @@ const RAW_OFERENTES: readonly RawOferenteRecord[] = [
     industria: true,
     webRaw: 'https://bauduccosa.com.ar/',
     descripcion: 'Placa intercambiadoras de calor / Tanques refrigeradores',
+    logoFile: 'Bauducco.png',
   },
   {
     numero: 2,
@@ -199,6 +99,7 @@ const RAW_OFERENTES: readonly RawOferenteRecord[] = [
     webRaw: 'https://www.chialvoaceros.com.ar/',
     descripcion:
       'Accesorios y caños de acero inoxidable / Válvulas y sistemas de conducción de fluidos',
+    logoFile: 'Chialvo.png',
   },
   {
     numero: 3,
@@ -208,6 +109,7 @@ const RAW_OFERENTES: readonly RawOferenteRecord[] = [
     webRaw: 'https://indargom.com/',
     descripcion:
       'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
+    logoFile: 'Indargom.png',
   },
   {
     numero: 4,
@@ -216,6 +118,7 @@ const RAW_OFERENTES: readonly RawOferenteRecord[] = [
     industria: false,
     webRaw: 'https://www.ventapeon.com.ar/',
     descripcion: 'Electrocercas rurales p/manejo de rodeos',
+    logoFile: 'Peon.png',
   },
   {
     numero: 5,
@@ -225,278 +128,303 @@ const RAW_OFERENTES: readonly RawOferenteRecord[] = [
     webRaw: 'https://frautschi.com.ar/',
     descripcion:
       'Válvulas y sistemas de conducción de fluidos / Unidad de limpieza CIP',
+    logoFile: 'Frautschi.png',
   },
   {
     numero: 6,
-    empresa: 'M.P.H. S.A.',
-    tambo: true,
+    empresa: 'SIMES S.A.',
+    tambo: false,
     industria: true,
-    webRaw: 'https://www.mph.com.ar/',
+    webRaw: 'https://simes-sa.com.ar/',
     descripcion:
-      'Tanques refrigeradores / Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+      'Equipamiento p/procesamiento de dulce de leche / Equipamiento p/procesamiento de yogurt / Equipamiento p/procesamiento de helados',
+    logoFile: 'Simes_logo_blanco.png',
   },
   {
     numero: 7,
-    empresa: 'BESSONE',
-    tambo: true,
-    industria: false,
-    webRaw: 'https://www.bessone.com.ar/',
-    descripcion:
-      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
+    empresa: 'DESINMEC INGENIERIA S.A.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://desinmec.com/',
+    descripcion: 'Envasado / Finales de línea (empaque, paletizado y envoltura)',
+    logoFile: 'Desinmec.png',
   },
   {
     numero: 8,
-    empresa: 'AFV INDUSTRIAL S.A.',
-    tambo: false,
+    empresa: 'INDALAC ARGENTINA S.A.',
+    tambo: true,
     industria: true,
-    webRaw: 'https://www.afv.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
+    webRaw: '',
+    descripcion: 'Productos de higiene',
+    logoFile: 'Indalac.png',
   },
   {
     numero: 9,
-    empresa: 'ARINCO',
-    tambo: true,
-    industria: false,
-    webRaw: 'https://www.arinco.com.ar/',
-    descripcion:
-      'Maquinaria agrícola / Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
-  },
-  {
-    numero: 10,
-    empresa: 'ASEM',
-    tambo: false,
-    industria: true,
-    webRaw: 'https://www.asem.com.ar/',
-    descripcion:
-      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
-  },
-  {
-    numero: 11,
-    empresa: 'BAHLER HNOS.',
-    tambo: false,
-    industria: true,
-    webRaw: 'https://www.bahlerhnos.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
-  },
-  {
-    numero: 12,
-    empresa: 'BAUDOCCO S.A.',
-    tambo: false,
-    industria: true,
-    webRaw: 'https://www.baudocco.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Accesorios y caños de acero inoxidable',
-  },
-  {
-    numero: 13,
-    empresa: 'BISIGNANO S.R.L.',
-    tambo: false,
-    industria: true,
-    webRaw: 'https://www.bisignano.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
-  },
-  {
-    numero: 14,
-    empresa: 'BOMBADUR',
+    empresa: 'BOMBADUR S.R.L.',
     tambo: false,
     industria: true,
     webRaw: 'https://www.bombadur.com.ar/',
+    descripcion: 'Bombas p/refrigeración',
+    logoFile: 'Bombadur.png',
+  },
+  {
+    numero: 10,
+    empresa: 'INTERMIA S.R.L.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://intermia.com.ar/',
     descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+      'Equipamiento p/refrigeración industrial (Bombas de recirculado, condensadores, compresores a tornillo y a pistón, separadores, evaporadores, recibidor, otros) / Cámaras frigoríficas p/almacenaje.',
+    logoFile: 'Intermia.png',
+  },
+  {
+    numero: 11,
+    empresa: 'INDIV S.A.',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://indiv.com.ar/',
+    descripcion:
+      'Infraestructura y instalaciones para tambos (naves industriales: estructura de alma llena, reticulados, tinglados, cubiertas metálicas, hormigón, bretes, otros).',
+    logoFile: 'Indiv.png',
+  },
+  {
+    numero: 12,
+    empresa: 'BESS',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://bess.com.ar/',
+    descripcion: 'Equipamiento y moldes p/procesamiento de quesos',
+    logoFile: 'Bess.png',
+  },
+  {
+    numero: 13,
+    empresa: 'ASEMA S.A.',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://asema.com.ar/',
+    descripcion: 'Placa intercambiadoras de calor / Tanques refrigeradores',
+    logoFile: 'Asem.png',
+  },
+  {
+    numero: 14,
+    empresa: 'TRATAMIENTOS EN AGUAS',
+    tambo: true,
+    industria: true,
+    webRaw: 'https://tratamientosenaguas.com.ar/',
+    descripcion: 'Serv. y equipamiento p/tratamientos de aguas',
+    logoFile: 'Tratamientos_Aguas_nuevo.png',
   },
   {
     numero: 15,
-    empresa: 'CCG',
+    empresa: 'KUAL S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.ccg.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Automatización, control y software',
+    webRaw: 'https://kualsa.com/',
+    descripcion: 'Moldes microperforados p/quesos',
+    logoFile: 'Kual.png',
   },
   {
     numero: 16,
-    empresa: 'CHAVARINI',
-    tambo: false,
-    industria: true,
-    webRaw: 'https://www.chavarini.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+    empresa: 'RODEG S.A.',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://www.rodeg.com.ar/',
+    descripcion: 'Equipamiento p/almacenaje y sistemas de alimentación',
+    logoFile: 'Rodeg.png',
   },
   {
     numero: 17,
-    empresa: 'CHIALVO ACEROS',
-    tambo: false,
-    industria: true,
-    webRaw: 'https://www.chialvoaceros.com.ar/',
+    empresa: 'ORDEÑADORAS LA GAVIOTA',
+    tambo: true,
+    industria: false,
+    webRaw: 'https://la-gaviota.com.ar/',
     descripcion:
-      'Accesorios y caños de acero inoxidable / Válvulas y sistemas de conducción de fluidos',
+      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, otros)',
+    logoFile: 'La_Gaviota.png',
   },
   {
     numero: 18,
-    empresa: 'DESINMEC',
-    tambo: true,
+    empresa: 'FOOD SOLUTION S.A.',
+    tambo: false,
     industria: true,
-    webRaw: 'https://www.desinmec.com.ar/',
-    descripcion:
-      'Sistemas de limpieza y desinfección (CIP, espuma, etc.) / Insumos p/industria láctea (fermentos, cuajos, estabilizantes, etc.)',
+    webRaw: 'https://www.fssa.com.ar/',
+    descripcion: 'Cultivos lácticos / Envasado',
+    logoFile: 'Food_Solutions.png',
   },
   {
     numero: 19,
-    empresa: 'DIAGRAMMA',
+    empresa: 'AFV INDUSTRIAL S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.diagramma.com.ar/',
-    descripcion:
-      'Automatización, control y software / Ingeniería y montaje de plantas',
+    webRaw: 'https://www.afvindustrial.com/',
+    descripcion: 'Equipos de aspiración, filtrado y Ventilación',
+    logoFile: 'AFV_Industrial.png',
   },
   {
     numero: 20,
-    empresa: 'DINOIL',
-    tambo: true,
+    empresa: 'CHAVARINI EQUIPOS S.R.L',
+    tambo: false,
     industria: true,
-    webRaw: 'https://www.dinoil.com.ar/',
-    descripcion:
-      'Refrigeración industrial y cámaras frigoríficas / Eficiencia energética y calderas',
+    webRaw: 'https://www.chavariniequipos.com.ar/',
+    descripcion: 'Envasado / Finales de línea (empaque, paletizado y envoltura)',
+    logoFile: 'Chavarini.png',
   },
   {
     numero: 21,
-    empresa: 'DISAL',
+    empresa: 'LCGI S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.disal.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.) / Tratamiento de efluentes y agua',
+    webRaw: 'https://lcgi.com.ar/',
+    descripcion: 'Serv. de calibración de equipamientos p/medicion en lacteos',
+    logoFile: 'CCG.png',
   },
   {
     numero: 22,
-    empresa: 'DOMINGUEZ',
+    empresa: 'PLÁSTICOS RAFAELA S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.dominguez.com.ar/',
+    webRaw: 'https://plasticosrafaela.com/',
     descripcion:
-      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
+      'Moldes microperforados p/quesos / Faceras y placas de acidificación',
+    logoFile: 'Plasticos_Rafaela.png',
   },
   {
     numero: 23,
-    empresa: 'DTL',
-    tambo: true,
-    industria: false,
-    webRaw: 'https://www.dtl.com.ar/',
-    descripcion:
-      'Equipamiento p/producción de leche (sist. de alimentación, equipo de ordeño, extractores, placa intercambiadoras de calor, tanques refrigeradores, otros)',
+    empresa: 'PRIMO & CIA S.A.',
+    tambo: false,
+    industria: true,
+    webRaw: 'https://primoycia.com.ar/',
+    descripcion: 'Equipamiento y moldes p/procesamiento de quesos / Envasado',
+    logoFile: 'Primo.png',
   },
   {
     numero: 24,
-    empresa: 'EMECE',
-    tambo: false,
+    empresa: 'LABORATORIOS BAHER S.A.',
+    tambo: true,
     industria: true,
-    webRaw: 'https://www.emece.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+    webRaw: 'https://www.laboratoriosbaher.com.ar/',
+    descripcion: 'Productos de higiene',
+    logoFile: 'Baher.png',
   },
   {
     numero: 25,
-    empresa: 'ENRIQUEZ',
+    empresa: 'DIAGRAMMA S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.enriquez.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+    webRaw: 'https://diagramma.com.ar/',
+    descripcion: 'Cultivos lácticos',
+    logoFile: 'Diagramma.png',
   },
   {
     numero: 26,
-    empresa: 'ERCO',
+    empresa: 'MONGE Construcciones S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.erco.com.ar/',
-    descripcion:
-      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
+    webRaw: 'https://mongesa.com.ar/',
+    descripcion: '',
+    logoFile: 'Monge.png',
   },
   {
     numero: 27,
-    empresa: 'ESCUDERO',
+    empresa: 'ARINCO Obras de Ingenieria',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.escudero.com.ar/',
+    webRaw: 'https://arinco.com.ar/',
     descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+      'Ejecución de Obras Civiles, Movimiento de Suelos y Pilotaje para grandes obras Agroindustriales.',
+    logoFile: 'Arinco.png',
   },
   {
     numero: 28,
-    empresa: 'FERREIRA',
+    empresa: 'MAFEK.ING Tambos llave en mano',
     tambo: true,
     industria: true,
-    webRaw: 'https://www.ferreira.com.ar/',
-    descripcion: 'Tanques refrigeradores / Transporte y logística láctea',
+    webRaw: '',
+    descripcion:
+      'PROYECTOS LLAVE EN MANO DE TAMBOS E INDUSTRIAS. Ingeniería civil, industrial y ambiental. Ingeniería de Sistemas Agénticos de IA, Modelado y Ciencia de Datos para el soporte de decisiones.',
+    logoFile: 'Mafek.png',
   },
   {
     numero: 29,
-    empresa: 'FIORENTINO',
+    empresa: 'BISIGNANO S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.fiorentino.com.ar/',
-    descripcion:
-      'Equipamiento p/elaboración de productos lácteos (pasteurizadores, tinas queseras, prensas, cubas, molinos, etc.)',
+    webRaw: 'http://bisignano.com/',
+    descripcion: 'Equipamiento y moldes p/procesamiento de quesos',
+    logoFile: 'Bisignano.png',
   },
   {
     numero: 30,
-    empresa: 'FRIGOR',
-    tambo: true,
+    empresa: 'INGENIERÍA EN TECNOLOGÍA DE ALIMENTOS S.A.',
+    tambo: false,
     industria: true,
-    webRaw: 'https://www.frigor.com.ar/',
-    descripcion: 'Refrigeración industrial y cámaras frigoríficas',
+    webRaw: 'https://www.intecal.com.ar',
+    descripcion:
+      'Caudalímetros / Equipos de recibo y almacenamiento de leche',
+    logoFile: 'INTEC.png',
   },
   {
     numero: 31,
-    empresa: 'GABRIEL KREFF',
+    empresa: 'METALÚRGICA GUEMES S.A.',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.kreff.com.ar/',
-    descripcion: 'Branding, diseño y comunicación / Servicios digitales',
+    webRaw: 'http://www.metalurgicaguemes.com/',
+    descripcion: 'Caudalímetros p/cisternas',
+    logoFile: 'Guemes.png',
   },
   {
     numero: 32,
-    empresa: 'GAMA',
+    empresa: 'POST INGENIERIA',
     tambo: false,
     industria: true,
-    webRaw: 'https://www.gama.com.ar/',
+    webRaw: 'https://www.postingenieria.com',
     descripcion:
-      'Equipamiento p/envasado y fraccionamiento (dosificadoras, llenadoras, selladoras, encajonadoras, etc.)',
+      'Ingeniería y obras eléctricas para la industria láctea y tambo estabulado. Incluye líneas de baja/media tensión y plantas solares.',
+    logoFile: 'Post.png',
   },
   {
     numero: 33,
-    empresa: 'GESTIONA',
+    empresa: 'ML-INGESOL S.A.',
     tambo: true,
-    industria: false,
-    webRaw: 'https://www.gestiona.com.ar/',
-    descripcion: 'Gestión, asesoría y software para tambos',
+    industria: true,
+    webRaw: 'https://ml-ingesol.com.ar/',
+    descripcion: 'Serv. y equipamientos p/eficiencia energética',
   },
 ];
 
-export const OFERENTES_DIRECTORY: OferenteCompany[] = RAW_OFERENTES.map(
-  (item) => {
-    const logo = resolveLogo(item.empresa, item.webRaw);
-    const { webUrl, webLabel } = parseWeb(item.webRaw);
-    const slug = normalizeText(item.empresa).replace(/\s+/g, '-');
+function slugify(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
+export const OFERENTES_DIRECTORY: readonly OferenteCompany[] =
+  RAW_OFERENTES.map((item) => {
     const categories: OferenteRubro[] = [];
     if (item.tambo) categories.push(RUBRO_TAMBO);
     if (item.industria) categories.push(RUBRO_INDUSTRIA);
 
+    const { webUrl, webLabel } = parseWeb(item.webRaw);
+    const logoSrc = item.logoFile
+      ? LOGO_BY_FILE_NAME.get(item.logoFile)
+      : undefined;
+    const logoScale = item.logoFile
+      ? LOGO_SCALE_OVERRIDES[item.logoFile]
+      : undefined;
+
     return {
-      id: `${item.numero}-${slug}`,
+      id: `${item.numero}-${slugify(item.empresa)}`,
       numero: item.numero,
       empresa: item.empresa,
-      descripcion: item.descripcion,
+      descripcion: sanitizeDescription(item.descripcion),
       webUrl,
       webLabel,
       categories,
-      logoSrc: logo.src,
-      logoFileName: logo.fileName,
-      logoScale: logo.scale,
+      logoSrc,
+      logoFileName: logoSrc ? item.logoFile : undefined,
+      logoScale,
     };
-  },
-);
+  });

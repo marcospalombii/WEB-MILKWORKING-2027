@@ -244,9 +244,11 @@ export function DirectorioMetodologiaSection() {
                           ))}
                         </div>
 
-                        <p className="mt-4 text-[0.875rem] leading-[1.62] text-[#0B1F3A]/76">
-                          {company.descripcion}
-                        </p>
+                        {company.descripcion && (
+                          <p className="mt-4 text-[0.875rem] leading-[1.62] text-[#0B1F3A]/76">
+                            {company.descripcion}
+                          </p>
+                        )}
                       </div>
 
                       {/* Pie de tarjeta anclado abajo solo con enlace web */}
