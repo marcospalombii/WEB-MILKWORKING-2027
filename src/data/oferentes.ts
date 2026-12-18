@@ -389,6 +389,7 @@ const RAW_OFERENTES: readonly RawOferenteRecord[] = [
     industria: true,
     webRaw: 'https://ml-ingesol.com.ar/',
     descripcion: 'Serv. y equipamientos p/eficiencia energética',
+    logoFile: 'ML_Ingesol.png',
   },
 ];
 
